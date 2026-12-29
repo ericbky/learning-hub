@@ -181,6 +181,18 @@ def itens():
         yield t, "conteudo", corpo, None, {"Status": "A estudar", "Disciplina": disc, "Oportunidades": ops, "Prioridade": PRIORIDADE[len(ops)]}
 
 
+def adicionar(projeto, issue):
+    """Adiciona a issue ao Project ou devolve o item existente."""
+    for tentativa in range(4):
+        try:
+            return gql(M_ITEM, i={"projectId": projeto, "contentId": issue})["addProjectV2ItemById"]["item"]
+        except RuntimeError as e:
+            # o workflow nativo de sub-issues pode adicionar o mesmo item ao mesmo tempo
+            if "already exists" not in str(e) or tentativa == 3:
+                raise
+            time.sleep(2)
+
+
 def valor(campo, v):
     if isinstance(v, list):
         ids = {o["name"]: o["id"] for o in campo["opcoes"]}
@@ -247,7 +259,7 @@ def main():
                 entrada["parentIssueId"] = existentes[pai]
             existentes[titulo] = gql(M_ISSUE, i=entrada)["createIssue"]["issue"]["id"]
             time.sleep(1)  # respeita o limite secundário de criação de conteúdo do GitHub
-        item = gql(M_ITEM, i={"projectId": proj["id"], "contentId": existentes[titulo]})["addProjectV2ItemById"]["item"]
+        item = adicionar(proj["id"], existentes[titulo])
         cheios = {x["field"]["name"] for x in item["fieldValues"]["nodes"] if x}
         novos = {c: v for c, v in vals.items() if c not in cheios}
         if novos:
@@ -271,7 +283,7 @@ def main():
         if ordem:
             corpo["sort_by"] = [[ident(ordem), "asc"]]
         try:
-            gh(f"users/{dono['databaseId']}/projectsV2/{proj['number']}/views", "--input", "-", entrada=corpo)
+            gh(f"users/{DONO}/projectsV2/{proj['number']}/views", "--input", "-", entrada=corpo)
             print("View:", nome)
         except RuntimeError as e:
             falhas.append(nome)
